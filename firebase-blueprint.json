@@ -1,0 +1,377 @@
+{
+  "entities": {
+    "Room": {
+      "title": "Room",
+      "description": "Hotel room or suite category with inventory, pricing, and maintenance state",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "slug": { "type": "string", "maxLength": 120, "pattern": "^[a-z0-9\\-]+$" },
+        "category": { "type": "string", "enum": ["Standard", "Deluxe", "Executive", "Suite", "Presidential Suite"] },
+        "description": { "type": "string", "maxLength": 2000 },
+        "sizeSqm": { "type": "number" },
+        "bedConfiguration": { "type": "string", "maxLength": 100 },
+        "maxAdults": { "type": "number" },
+        "maxChildren": { "type": "number" },
+        "totalUnits": { "type": "number" },
+        "nightlyRate": { "type": "number" },
+        "weekendRateMultiplier": { "type": "number" },
+        "extraGuestFee": { "type": "number" },
+        "amenities": { "type": "array" },
+        "images": { "type": "array" },
+        "status": { "type": "string", "enum": ["available", "maintenance", "inactive"] },
+        "featured": { "type": "boolean" },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slug", "category", "description", "sizeSqm", "bedConfiguration", "maxAdults", "maxChildren", "totalUnits", "nightlyRate", "status"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Hotel room reservation with server-validated pricing and payment status",
+      "type": "object",
+      "properties": {
+        "reference": { "type": "string", "maxLength": 40, "pattern": "^JPH-[A-Z0-9\\-]+$" },
+        "guestUid": { "type": "string", "maxLength": 128 },
+        "guestName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "guestEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "guestPhone": { "type": "string", "maxLength": 40 },
+        "roomId": { "type": "string", "maxLength": 128 },
+        "roomName": { "type": "string", "maxLength": 120 },
+        "checkIn": { "type": "string", "maxLength": 20 },
+        "checkOut": { "type": "string", "maxLength": 20 },
+        "nights": { "type": "number" },
+        "adults": { "type": "number" },
+        "children": { "type": "number" },
+        "roomsCount": { "type": "number" },
+        "subtotal": { "type": "number" },
+        "taxesAndFees": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "promoCode": { "type": "string", "maxLength": 40 },
+        "totalAmount": { "type": "number" },
+        "depositAmount": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 10 },
+        "paymentMethod": { "type": "string", "enum": ["paystack", "flutterwave", "bank_transfer", "pay_at_hotel"] },
+        "paymentStatus": { "type": "string", "enum": ["unpaid", "pending_verification", "deposit_paid", "paid", "failed", "refunded"] },
+        "paymentReference": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "checked_in", "checked_out", "modification_requested", "cancellation_requested", "cancelled"] },
+        "specialRequests": { "type": "string", "maxLength": 800 },
+        "source": { "type": "string", "enum": ["online", "walk_in", "corporate"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reference", "guestName", "guestEmail", "roomId", "roomName", "checkIn", "checkOut", "nights", "adults", "roomsCount", "totalAmount", "currency", "paymentMethod", "paymentStatus", "status"]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "Restaurant and bar dish or beverage item",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["Starters", "Mains", "Nigerian Classics", "Grill & Seafood", "Desserts", "Signature Cocktails", "Wines & Champagne", "Non-Alcoholic"] },
+        "venue": { "type": "string", "enum": ["restaurant", "bar", "both"] },
+        "description": { "type": "string", "maxLength": 600 },
+        "price": { "type": "number" },
+        "available": { "type": "boolean" },
+        "chefRecommended": { "type": "boolean" },
+        "dietaryTags": { "type": "array" },
+        "allergens": { "type": "array" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "venue", "description", "price", "available"]
+    },
+    "RestaurantOrder": {
+      "title": "RestaurantOrder",
+      "description": "Digital QR menu food or room service order",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "maxLength": 40 },
+        "guestUid": { "type": "string", "maxLength": 128 },
+        "guestName": { "type": "string", "maxLength": 120 },
+        "deliveryType": { "type": "string", "enum": ["table", "room_service", "bar"] },
+        "locationLabel": { "type": "string", "maxLength": 60 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "serviceCharge": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 10 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["new", "accepted", "preparing", "ready", "completed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderNumber", "guestName", "deliveryType", "locationLabel", "items", "totalAmount", "status"]
+    },
+    "TableReservation": {
+      "title": "TableReservation",
+      "description": "Restaurant dining table reservation",
+      "type": "object",
+      "properties": {
+        "guestUid": { "type": "string", "maxLength": 128 },
+        "guestName": { "type": "string", "maxLength": 120 },
+        "guestEmail": { "type": "string", "maxLength": 160 },
+        "guestPhone": { "type": "string", "maxLength": 40 },
+        "date": { "type": "string", "maxLength": 20 },
+        "time": { "type": "string", "maxLength": 20 },
+        "guests": { "type": "number" },
+        "seatingArea": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "seated", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["guestName", "guestEmail", "date", "time", "guests", "status"]
+    },
+    "QRCodeConfig": {
+      "title": "QRCodeConfig",
+      "description": "Admin-managed QR code linked to stable digital menu URLs",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string", "maxLength": 100 },
+        "venue": { "type": "string", "enum": ["restaurant", "bar", "table", "room_service"] },
+        "tableOrRoom": { "type": "string", "maxLength": 40 },
+        "slug": { "type": "string", "maxLength": 80 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["label", "venue", "slug", "active"]
+    },
+    "SpecialOffer": {
+      "title": "SpecialOffer",
+      "description": "Promotional hotel package or seasonal offer",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["Weekend", "Honeymoon", "Seasonal", "Corporate", "Long-Stay", "Exclusive"] },
+        "summary": { "type": "string", "maxLength": 400 },
+        "details": { "type": "string", "maxLength": 1500 },
+        "promoCode": { "type": "string", "maxLength": 40 },
+        "discountPercent": { "type": "number" },
+        "validUntil": { "type": "string", "maxLength": 40 },
+        "active": { "type": "boolean" },
+        "isSample": { "type": "boolean" }
+      },
+      "required": ["title", "category", "summary", "active"]
+    },
+    "Facility": {
+      "title": "Facility",
+      "description": "Admin-confirmed hotel facility or guest experience",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "hours": { "type": "string", "maxLength": 120 },
+        "confirmed": { "type": "boolean" },
+        "imageUrl": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["name", "description", "confirmed"]
+    },
+    "GalleryItem": {
+      "title": "GalleryItem",
+      "description": "Curated hotel photography gallery item",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["Rooms", "Restaurant", "Facilities", "Events", "Architecture"] },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "caption": { "type": "string", "maxLength": 300 }
+      },
+      "required": ["title", "category", "imageUrl"]
+    },
+    "EventInquiry": {
+      "title": "EventInquiry",
+      "description": "Conference, meeting, or celebration quotation request",
+      "type": "object",
+      "properties": {
+        "organizerName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "organization": { "type": "string", "maxLength": 120 },
+        "spaceName": { "type": "string", "maxLength": 120 },
+        "eventDate": { "type": "string", "maxLength": 20 },
+        "guestCount": { "type": "number" },
+        "eventType": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["new", "quoted", "confirmed", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizerName", "email", "spaceName", "eventDate", "guestCount", "status"]
+    },
+    "GuestReview": {
+      "title": "GuestReview",
+      "description": "Guest review or testimonial editable and moderated by admin",
+      "type": "object",
+      "properties": {
+        "guestUid": { "type": "string", "maxLength": 128 },
+        "guestName": { "type": "string", "maxLength": 120 },
+        "stayLabel": { "type": "string", "maxLength": 120 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "maxLength": 1000 },
+        "approved": { "type": "boolean" },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["guestName", "rating", "comment", "approved"]
+    },
+    "ConciergeRequest": {
+      "title": "ConciergeRequest",
+      "description": "Contact form, airport pickup, housekeeping, or lost & found request",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["contact", "airport_transfer", "housekeeping", "lost_and_found", "corporate"] },
+        "guestUid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "subject": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "name", "email", "message", "status"]
+    },
+    "NewsletterSub": {
+      "title": "NewsletterSub",
+      "description": "Newsletter subscription entry",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email"]
+    },
+    "SiteContent": {
+      "title": "SiteContent",
+      "description": "Admin-editable CMS content documents (hero, about, contact, policies, settings)",
+      "type": "object",
+      "properties": {
+        "section": { "type": "string", "maxLength": 60 },
+        "data": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["section", "data"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private guest account profile with PII restricted strictly to owner and admin",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "preferences": { "type": "string", "maxLength": 500 },
+        "favouriteRoomIds": { "type": "array" },
+        "birthday": { "type": "string", "maxLength": 20 },
+        "anniversary": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email"]
+    },
+    "StaffAccount": {
+      "title": "StaffAccount",
+      "description": "Role-based hotel staff permission record",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["super_admin", "hotel_manager", "receptionist", "accountant", "restaurant_manager", "restaurant_staff", "content_editor"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "role", "active"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative activity audit record",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "action": { "type": "string", "maxLength": 160 },
+        "targetCollection": { "type": "string", "maxLength": 80 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "action", "targetCollection", "summary"]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Publicly readable hotel room catalog; writable only by authorized hotel staff"
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Guest reservations; PII restricted strictly to booking owner and authorized staff"
+    },
+    "/menuItems/{itemId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "Publicly readable restaurant and bar menu catalog; writable by restaurant/admin staff"
+    },
+    "/restaurantOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/RestaurantOrder" },
+      "description": "Digital QR menu orders; readable by owner or restaurant/admin staff"
+    },
+    "/tableReservations/{reservationId}": {
+      "schema": { "$ref": "#/entities/TableReservation" },
+      "description": "Restaurant table bookings; readable by owner or restaurant/admin staff"
+    },
+    "/qrCodes/{qrId}": {
+      "schema": { "$ref": "#/entities/QRCodeConfig" },
+      "description": "Digital menu QR code definitions; publicly readable for menu routing, writable by staff"
+    },
+    "/offers/{offerId}": {
+      "schema": { "$ref": "#/entities/SpecialOffer" },
+      "description": "Publicly readable special offers; writable by admin/content editors"
+    },
+    "/facilities/{facilityId}": {
+      "schema": { "$ref": "#/entities/Facility" },
+      "description": "Publicly readable confirmed hotel facilities; writable by admin/content editors"
+    },
+    "/gallery/{itemId}": {
+      "schema": { "$ref": "#/entities/GalleryItem" },
+      "description": "Publicly readable photography gallery; writable by admin/content editors"
+    },
+    "/eventInquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/EventInquiry" },
+      "description": "Event quotation requests; writable by guests, readable only by hotel staff"
+    },
+    "/guestReviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/GuestReview" },
+      "description": "Approved reviews publicly readable; submissions require signed-in guest; moderation by staff"
+    },
+    "/conciergeRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/ConciergeRequest" },
+      "description": "Guest contact & concierge inquiries; readable by owner or staff"
+    },
+    "/newsletter/{subId}": {
+      "schema": { "$ref": "#/entities/NewsletterSub" },
+      "description": "Newsletter subscribers; create-only for public, readable only by admin"
+    },
+    "/siteContent/{docId}": {
+      "schema": { "$ref": "#/entities/SiteContent" },
+      "description": "CMS configuration & page copy; publicly readable, writable by admin/content editors"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Guest profiles containing PII; strictly restricted to owner or super admin"
+    },
+    "/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffAccount" },
+      "description": "Hotel staff RBAC registry; readable by self/admin, writable only by super admin"
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only administrative audit logs; readable by super admin/hotel manager"
+    }
+  }
+}

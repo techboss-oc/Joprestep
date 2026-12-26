@@ -1,0 +1,8 @@
+{
+  "name": "JOPRESTEP HOTELS LIMITED",
+  "description": "Luxury hospitality website, real-time hotel reservation engine, QR digital dining menu, guest portal, and hotel management system for JOPRESTEP HOTELS LIMITED.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

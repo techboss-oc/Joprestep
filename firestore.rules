@@ -1,0 +1,530 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net — Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'onyekachukwunjokuo.c@gmail.com';
+    }
+
+    function isActiveStaff() {
+      return isVerifiedUser() && (
+        isBootstrappedAdmin() || (
+          exists(/databases/$(database)/documents/staff/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.active == true
+        )
+      );
+    }
+
+    function staffRole() {
+      return isBootstrappedAdmin()
+        ? 'super_admin'
+        : get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role;
+    }
+
+    function isSuperAdmin() {
+      return isVerifiedUser() && (
+        isBootstrappedAdmin() || (
+          exists(/databases/$(database)/documents/staff/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.active == true &&
+          get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role == 'super_admin'
+        )
+      );
+    }
+
+    function hasStaffRole(allowedRoles) {
+      return isActiveStaff() && staffRole() in allowedRoles;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidBoundedStringList(val, maxItems) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is string);
+    }
+
+    // 3. Entity Validation Blueprints (Anti-Update-Gap)
+    function isValidRoom(data) {
+      return data.keys().hasAll([
+        'name', 'slug', 'category', 'description', 'sizeSqm',
+        'bedConfiguration', 'maxAdults', 'maxChildren', 'totalUnits', 'nightlyRate', 'status'
+      ]) &&
+      data.keys().hasOnly([
+        'name', 'slug', 'category', 'description', 'sizeSqm',
+        'bedConfiguration', 'maxAdults', 'maxChildren', 'totalUnits', 'nightlyRate',
+        'weekendRateMultiplier', 'extraGuestFee', 'amenities', 'images', 'status',
+        'featured', 'isSample', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidString(data.name, 2, 120) &&
+      isValidString(data.slug, 2, 120) &&
+      data.slug.matches('^[a-z0-9\\-]+$') &&
+      data.category in ['Standard', 'Deluxe', 'Executive', 'Suite', 'Presidential Suite'] &&
+      isValidString(data.description, 5, 2000) &&
+      data.sizeSqm is number && data.sizeSqm >= 10 && data.sizeSqm <= 1000 &&
+      isValidString(data.bedConfiguration, 2, 100) &&
+      data.maxAdults is number && data.maxAdults >= 1 && data.maxAdults <= 12 &&
+      data.maxChildren is number && data.maxChildren >= 0 && data.maxChildren <= 8 &&
+      data.totalUnits is number && data.totalUnits >= 0 && data.totalUnits <= 500 &&
+      data.nightlyRate is number && data.nightlyRate >= 0 && data.nightlyRate <= 50000000 &&
+      (!('weekendRateMultiplier' in data) || (data.weekendRateMultiplier is number && data.weekendRateMultiplier >= 1 && data.weekendRateMultiplier <= 3)) &&
+      (!('extraGuestFee' in data) || (data.extraGuestFee is number && data.extraGuestFee >= 0 && data.extraGuestFee <= 5000000)) &&
+      (!('amenities' in data) || isValidBoundedStringList(data.amenities, 30)) &&
+      (!('images' in data) || isValidBoundedStringList(data.images, 12)) &&
+      data.status in ['available', 'maintenance', 'inactive'] &&
+      (!('featured' in data) || data.featured is bool) &&
+      (!('isSample' in data) || data.isSample is bool);
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+        'reference', 'guestName', 'guestEmail', 'roomId', 'roomName',
+        'checkIn', 'checkOut', 'nights', 'adults', 'roomsCount',
+        'totalAmount', 'currency', 'paymentMethod', 'paymentStatus', 'status'
+      ]) &&
+      data.keys().hasOnly([
+        'reference', 'guestUid', 'guestName', 'guestEmail', 'guestPhone',
+        'roomId', 'roomName', 'checkIn', 'checkOut', 'nights', 'adults', 'children',
+        'roomsCount', 'subtotal', 'taxesAndFees', 'discountAmount', 'promoCode',
+        'totalAmount', 'depositAmount', 'amountPaid', 'currency', 'paymentMethod',
+        'paymentStatus', 'paymentReference', 'status', 'specialRequests', 'source',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidString(data.reference, 6, 40) &&
+      data.reference.matches('^JPH-[A-Z0-9\\-]+$') &&
+      isValidOptionalString(data, 'guestUid', 128) &&
+      isValidString(data.guestName, 2, 120) &&
+      isValidString(data.guestEmail, 5, 160) &&
+      isValidOptionalString(data, 'guestPhone', 40) &&
+      isValidString(data.roomId, 1, 128) &&
+      isValidString(data.roomName, 2, 120) &&
+      isValidString(data.checkIn, 8, 20) &&
+      isValidString(data.checkOut, 8, 20) &&
+      data.nights is number && data.nights >= 1 && data.nights <= 365 &&
+      data.adults is number && data.adults >= 1 && data.adults <= 20 &&
+      (!('children' in data) || (data.children is number && data.children >= 0 && data.children <= 20)) &&
+      data.roomsCount is number && data.roomsCount >= 1 && data.roomsCount <= 20 &&
+      data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 500000000 &&
+      (!('subtotal' in data) || (data.subtotal is number && data.subtotal >= 0)) &&
+      (!('taxesAndFees' in data) || (data.taxesAndFees is number && data.taxesAndFees >= 0)) &&
+      (!('discountAmount' in data) || (data.discountAmount is number && data.discountAmount >= 0)) &&
+      (!('depositAmount' in data) || (data.depositAmount is number && data.depositAmount >= 0)) &&
+      (!('amountPaid' in data) || (data.amountPaid is number && data.amountPaid >= 0)) &&
+      isValidOptionalString(data, 'promoCode', 40) &&
+      isValidString(data.currency, 3, 10) &&
+      data.paymentMethod in ['paystack', 'flutterwave', 'bank_transfer', 'pay_at_hotel'] &&
+      data.paymentStatus in ['unpaid', 'pending_verification', 'deposit_paid', 'paid', 'failed', 'refunded'] &&
+      isValidOptionalString(data, 'paymentReference', 120) &&
+      data.status in ['pending', 'confirmed', 'checked_in', 'checked_out', 'modification_requested', 'cancellation_requested', 'cancelled'] &&
+      isValidOptionalString(data, 'specialRequests', 800) &&
+      (!('source' in data) || data.source in ['online', 'walk_in', 'corporate']);
+    }
+
+    function isValidMenuItem(data) {
+      return data.keys().hasAll(['name', 'category', 'venue', 'description', 'price', 'available']) &&
+      data.keys().hasOnly([
+        'name', 'category', 'venue', 'description', 'price', 'available',
+        'chefRecommended', 'dietaryTags', 'allergens', 'imageUrl', 'isSample',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidString(data.name, 2, 120) &&
+      data.category in ['Starters', 'Mains', 'Nigerian Classics', 'Grill & Seafood', 'Desserts', 'Signature Cocktails', 'Wines & Champagne', 'Non-Alcoholic'] &&
+      data.venue in ['restaurant', 'bar', 'both'] &&
+      isValidString(data.description, 2, 600) &&
+      data.price is number && data.price >= 0 && data.price <= 10000000 &&
+      data.available is bool &&
+      (!('chefRecommended' in data) || data.chefRecommended is bool) &&
+      (!('dietaryTags' in data) || isValidBoundedStringList(data.dietaryTags, 10)) &&
+      (!('allergens' in data) || isValidBoundedStringList(data.allergens, 10)) &&
+      isValidOptionalString(data, 'imageUrl', 500) &&
+      (!('isSample' in data) || data.isSample is bool);
+    }
+
+    function isValidRestaurantOrder(data) {
+      return data.keys().hasAll(['orderNumber', 'guestName', 'deliveryType', 'locationLabel', 'items', 'totalAmount', 'status']) &&
+      data.keys().hasOnly([
+        'orderNumber', 'guestUid', 'guestName', 'deliveryType', 'locationLabel',
+        'items', 'subtotal', 'serviceCharge', 'totalAmount', 'currency',
+        'notes', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidString(data.orderNumber, 4, 40) &&
+      isValidOptionalString(data, 'guestUid', 128) &&
+      isValidString(data.guestName, 1, 120) &&
+      data.deliveryType in ['table', 'room_service', 'bar'] &&
+      isValidString(data.locationLabel, 1, 60) &&
+      data.items is list && data.items.size() >= 1 && data.items.size() <= 40 && data.items[0] is map &&
+      data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 50000000 &&
+      (!('subtotal' in data) || data.subtotal is number) &&
+      (!('serviceCharge' in data) || data.serviceCharge is number) &&
+      isValidOptionalString(data, 'currency', 10) &&
+      isValidOptionalString(data, 'notes', 500) &&
+      data.status in ['new', 'accepted', 'preparing', 'ready', 'completed', 'cancelled'];
+    }
+
+    function isValidTableReservation(data) {
+      return data.keys().hasAll(['guestName', 'guestEmail', 'date', 'time', 'guests', 'status']) &&
+      data.keys().hasOnly(['guestUid', 'guestName', 'guestEmail', 'guestPhone', 'date', 'time', 'guests', 'seatingArea', 'notes', 'status', 'createdAt']) &&
+      isValidOptionalString(data, 'guestUid', 128) &&
+      isValidString(data.guestName, 2, 120) &&
+      isValidString(data.guestEmail, 5, 160) &&
+      isValidOptionalString(data, 'guestPhone', 40) &&
+      isValidString(data.date, 8, 20) &&
+      isValidString(data.time, 3, 20) &&
+      data.guests is number && data.guests >= 1 && data.guests <= 30 &&
+      isValidOptionalString(data, 'seatingArea', 60) &&
+      isValidOptionalString(data, 'notes', 500) &&
+      data.status in ['pending', 'confirmed', 'seated', 'cancelled'];
+    }
+
+    function isValidQRCode(data) {
+      return data.keys().hasAll(['label', 'venue', 'slug', 'active']) &&
+      data.keys().hasOnly(['label', 'venue', 'tableOrRoom', 'slug', 'active', 'createdAt']) &&
+      isValidString(data.label, 2, 100) &&
+      data.venue in ['restaurant', 'bar', 'table', 'room_service'] &&
+      isValidOptionalString(data, 'tableOrRoom', 40) &&
+      isValidString(data.slug, 2, 80) &&
+      data.active is bool;
+    }
+
+    function isValidOffer(data) {
+      return data.keys().hasAll(['title', 'category', 'summary', 'active']) &&
+      data.keys().hasOnly(['title', 'category', 'summary', 'details', 'promoCode', 'discountPercent', 'validUntil', 'active', 'isSample']) &&
+      isValidString(data.title, 2, 120) &&
+      data.category in ['Weekend', 'Honeymoon', 'Seasonal', 'Corporate', 'Long-Stay', 'Exclusive'] &&
+      isValidString(data.summary, 5, 400) &&
+      isValidOptionalString(data, 'details', 1500) &&
+      isValidOptionalString(data, 'promoCode', 40) &&
+      (!('discountPercent' in data) || (data.discountPercent is number && data.discountPercent >= 0 && data.discountPercent <= 90)) &&
+      isValidOptionalString(data, 'validUntil', 40) &&
+      data.active is bool &&
+      (!('isSample' in data) || data.isSample is bool);
+    }
+
+    function isValidFacility(data) {
+      return data.keys().hasAll(['name', 'description', 'confirmed']) &&
+      data.keys().hasOnly(['name', 'category', 'description', 'hours', 'confirmed', 'imageUrl']) &&
+      isValidString(data.name, 2, 120) &&
+      isValidOptionalString(data, 'category', 60) &&
+      isValidString(data.description, 5, 1000) &&
+      isValidOptionalString(data, 'hours', 120) &&
+      data.confirmed is bool &&
+      isValidOptionalString(data, 'imageUrl', 500);
+    }
+
+    function isValidGalleryItem(data) {
+      return data.keys().hasAll(['title', 'category', 'imageUrl']) &&
+      data.keys().hasOnly(['title', 'category', 'imageUrl', 'caption']) &&
+      isValidString(data.title, 2, 120) &&
+      data.category in ['Rooms', 'Restaurant', 'Facilities', 'Events', 'Architecture'] &&
+      isValidString(data.imageUrl, 5, 500) &&
+      isValidOptionalString(data, 'caption', 300);
+    }
+
+    function isValidEventInquiry(data) {
+      return data.keys().hasAll(['organizerName', 'email', 'spaceName', 'eventDate', 'guestCount', 'status']) &&
+      data.keys().hasOnly(['organizerName', 'email', 'phone', 'organization', 'spaceName', 'eventDate', 'guestCount', 'eventType', 'notes', 'status', 'createdAt']) &&
+      isValidString(data.organizerName, 2, 120) &&
+      isValidString(data.email, 5, 160) &&
+      isValidOptionalString(data, 'phone', 40) &&
+      isValidOptionalString(data, 'organization', 120) &&
+      isValidString(data.spaceName, 2, 120) &&
+      isValidString(data.eventDate, 8, 20) &&
+      data.guestCount is number && data.guestCount >= 1 && data.guestCount <= 5000 &&
+      isValidOptionalString(data, 'eventType', 80) &&
+      isValidOptionalString(data, 'notes', 1000) &&
+      data.status in ['new', 'quoted', 'confirmed', 'declined'];
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['guestName', 'rating', 'comment', 'approved']) &&
+      data.keys().hasOnly(['guestUid', 'guestName', 'stayLabel', 'rating', 'comment', 'approved', 'isSample', 'createdAt']) &&
+      isValidOptionalString(data, 'guestUid', 128) &&
+      isValidString(data.guestName, 2, 120) &&
+      isValidOptionalString(data, 'stayLabel', 120) &&
+      data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+      isValidString(data.comment, 5, 1000) &&
+      data.approved is bool &&
+      (!('isSample' in data) || data.isSample is bool);
+    }
+
+    function isValidConciergeRequest(data) {
+      return data.keys().hasAll(['type', 'name', 'email', 'message', 'status']) &&
+      data.keys().hasOnly(['type', 'guestUid', 'name', 'email', 'phone', 'subject', 'message', 'status', 'createdAt']) &&
+      data.type in ['contact', 'airport_transfer', 'housekeeping', 'lost_and_found', 'corporate'] &&
+      isValidOptionalString(data, 'guestUid', 128) &&
+      isValidString(data.name, 2, 120) &&
+      isValidString(data.email, 5, 160) &&
+      isValidOptionalString(data, 'phone', 40) &&
+      isValidOptionalString(data, 'subject', 160) &&
+      isValidString(data.message, 5, 2000) &&
+      data.status in ['open', 'in_progress', 'resolved'];
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email']) &&
+      data.keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'preferences', 'favouriteRoomIds', 'birthday', 'anniversary', 'createdAt', 'updatedAt']) &&
+      data.uid == userId &&
+      isValidString(data.displayName, 1, 120) &&
+      isValidString(data.email, 5, 160) &&
+      isValidOptionalString(data, 'phone', 40) &&
+      isValidOptionalString(data, 'preferences', 500) &&
+      (!('favouriteRoomIds' in data) || isValidBoundedStringList(data.favouriteRoomIds, 50)) &&
+      isValidOptionalString(data, 'birthday', 20) &&
+      isValidOptionalString(data, 'anniversary', 20);
+    }
+
+    function isValidStaffAccount(data) {
+      return data.keys().hasAll(['name', 'email', 'role', 'active']) &&
+      data.keys().hasOnly(['uid', 'name', 'email', 'role', 'active', 'createdAt']) &&
+      isValidOptionalString(data, 'uid', 128) &&
+      isValidString(data.name, 2, 120) &&
+      isValidString(data.email, 5, 160) &&
+      data.role in ['super_admin', 'hotel_manager', 'receptionist', 'accountant', 'restaurant_manager', 'restaurant_staff', 'content_editor'] &&
+      data.active is bool;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorEmail', 'action', 'targetCollection', 'summary']) &&
+      data.keys().hasOnly(['actorUid', 'actorEmail', 'action', 'targetCollection', 'targetId', 'summary', 'createdAt']) &&
+      data.actorUid == request.auth.uid &&
+      isValidString(data.actorEmail, 5, 160) &&
+      isValidString(data.action, 2, 160) &&
+      isValidString(data.targetCollection, 2, 80) &&
+      isValidOptionalString(data, 'targetId', 128) &&
+      isValidString(data.summary, 2, 500);
+    }
+
+    // 4. Collection Rules
+
+    match /rooms/{roomId} {
+      allow get: if isValidId(roomId);
+      allow list: if true;
+      allow create: if isValidId(roomId) && isValidRoom(incoming()) && hasStaffRole(['super_admin', 'hotel_manager', 'content_editor']);
+      allow update: if isValidId(roomId) && isValidRoom(incoming()) && hasStaffRole(['super_admin', 'hotel_manager', 'content_editor']);
+      allow delete: if isValidId(roomId) && hasStaffRole(['super_admin', 'hotel_manager']);
+    }
+
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && (
+        hasStaffRole(['super_admin', 'hotel_manager', 'receptionist', 'accountant']) ||
+        (isSignedIn() && existing().guestUid == request.auth.uid)
+      );
+      allow list: if (
+        hasStaffRole(['super_admin', 'hotel_manager', 'receptionist', 'accountant']) ||
+        (isSignedIn() && resource.data.guestUid == request.auth.uid)
+      );
+      allow create: if isValidId(bookingId) && isValidBooking(incoming()) && (
+        hasStaffRole(['super_admin', 'hotel_manager', 'receptionist']) ||
+        (
+          incoming().status == 'pending' &&
+          incoming().paymentStatus in ['unpaid', 'pending_verification'] &&
+          (!('amountPaid' in incoming()) || incoming().amountPaid == 0) &&
+          (!('guestUid' in incoming()) || incoming().guestUid == '' || (isSignedIn() && incoming().guestUid == request.auth.uid))
+        )
+      );
+      allow update: if isValidId(bookingId) && isValidBooking(incoming()) &&
+        incoming().reference == existing().reference &&
+        (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) && (
+        hasStaffRole(['super_admin', 'hotel_manager', 'receptionist', 'accountant']) ||
+        (
+          isVerifiedUser() &&
+          existing().guestUid == request.auth.uid &&
+          incoming().guestUid == existing().guestUid &&
+          !(existing().status in ['checked_out', 'cancelled']) &&
+          incoming().status in ['modification_requested', 'cancellation_requested'] &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'specialRequests', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(bookingId) && isSuperAdmin();
+    }
+
+    match /menuItems/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if true;
+      allow create: if isValidId(itemId) && isValidMenuItem(incoming()) && hasStaffRole(['super_admin', 'hotel_manager', 'restaurant_manager', 'content_editor']);
+      allow update: if isValidId(itemId) && isValidMenuItem(incoming()) && hasStaffRole(['super_admin', 'hotel_manager', 'restaurant_manager', 'restaurant_staff', 'content_editor']);
+      allow delete: if isValidId(itemId) && hasStaffRole(['super_admin', 'hotel_manager', 'restaurant_manager']);
+    }
+
+    match /restaurantOrders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        hasStaffRole(['super_admin', 'hotel_manager', 'restaurant_manager', 'restaurant_staff', 'accountant']) ||
+        (isSignedIn() && existing().guestUid == request.auth.uid)
+      );
+      allow list: if (
+        hasStaffRole(['super_admin', 'hotel_manager', 'restaurant_manager', 'restaurant_staff', 'accountant']) ||
+        (isSignedIn() && resource.data.guestUid == request.auth.uid)
+      );
+      allow create: if isValidId(orderId) && isValidRestaurantOrder(incoming()) &&
+        incoming().status == 'new' &&
+        (!('guestUid' in incoming()) || incoming().guestUid == '' || (isSignedIn() && incoming().guestUid == request.auth.uid));
+      allow update: if isValidId(orderId) && isValidRestaurantOrder(incoming()) &&
+        incoming().orderNumber == existing().orderNumber &&
+        (!(existing().status in ['completed', 'cancelled']) || isSuperAdmin()) &&
+        hasStaffRole(['super_admin', 'hotel_manager', 'restaurant_manager', 'restaurant_staff']);
+      allow delete: if isValidId(orderId) && isSuperAdmin();
+    }
+
+    match /tableReservations/{reservationId} {
+      allow get: if isValidId(reservationId) && (
+        hasStaffRole(['super_admin', 'hotel_manager', 'restaurant_manager', 'restaurant_staff', 'receptionist']) ||
+        (isSignedIn() && existing().guestUid == request.auth.uid)
+      );
+      allow list: if (
+        hasStaffRole(['super_admin', 'hotel_manager', 'restaurant_manager', 'restaurant_staff', 'receptionist']) ||
+        (isSignedIn() && resource.data.guestUid == request.auth.uid)
+      );
+      allow create: if isValidId(reservationId) && isValidTableReservation(incoming()) &&
+        incoming().status == 'pending' &&
+        (!('guestUid' in incoming()) || incoming().guestUid == '' || (isSignedIn() && incoming().guestUid == request.auth.uid));
+      allow update: if isValidId(reservationId) && isValidTableReservation(incoming()) &&
+        hasStaffRole(['super_admin', 'hotel_manager', 'restaurant_manager', 'restaurant_staff', 'receptionist']);
+      allow delete: if isValidId(reservationId) && hasStaffRole(['super_admin', 'hotel_manager', 'restaurant_manager']);
+    }
+
+    match /qrCodes/{qrId} {
+      allow get: if isValidId(qrId);
+      allow list: if true;
+      allow create: if isValidId(qrId) && isValidQRCode(incoming()) && hasStaffRole(['super_admin', 'hotel_manager', 'restaurant_manager']);
+      allow update: if isValidId(qrId) && isValidQRCode(incoming()) && hasStaffRole(['super_admin', 'hotel_manager', 'restaurant_manager']);
+      allow delete: if isValidId(qrId) && hasStaffRole(['super_admin', 'hotel_manager', 'restaurant_manager']);
+    }
+
+    match /offers/{offerId} {
+      allow get: if isValidId(offerId);
+      allow list: if true;
+      allow create, update: if isValidId(offerId) && isValidOffer(incoming()) && hasStaffRole(['super_admin', 'hotel_manager', 'content_editor']);
+      allow delete: if isValidId(offerId) && hasStaffRole(['super_admin', 'hotel_manager', 'content_editor']);
+    }
+
+    match /facilities/{facilityId} {
+      allow get: if isValidId(facilityId);
+      allow list: if true;
+      allow create, update: if isValidId(facilityId) && isValidFacility(incoming()) && hasStaffRole(['super_admin', 'hotel_manager', 'content_editor']);
+      allow delete: if isValidId(facilityId) && hasStaffRole(['super_admin', 'hotel_manager', 'content_editor']);
+    }
+
+    match /gallery/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if true;
+      allow create, update: if isValidId(itemId) && isValidGalleryItem(incoming()) && hasStaffRole(['super_admin', 'hotel_manager', 'content_editor']);
+      allow delete: if isValidId(itemId) && hasStaffRole(['super_admin', 'hotel_manager', 'content_editor']);
+    }
+
+    match /eventInquiries/{inquiryId} {
+      allow get, list: if hasStaffRole(['super_admin', 'hotel_manager', 'receptionist', 'content_editor']);
+      allow create: if isValidId(inquiryId) && isValidEventInquiry(incoming()) && incoming().status == 'new';
+      allow update: if isValidId(inquiryId) && isValidEventInquiry(incoming()) && hasStaffRole(['super_admin', 'hotel_manager', 'receptionist']);
+      allow delete: if isValidId(inquiryId) && isSuperAdmin();
+    }
+
+    match /guestReviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (existing().approved == true || isActiveStaff());
+      allow list: if resource.data.approved == true || isActiveStaff();
+      allow create: if isValidId(reviewId) && isValidReview(incoming()) && (
+        hasStaffRole(['super_admin', 'hotel_manager', 'content_editor']) ||
+        (isVerifiedUser() && incoming().guestUid == request.auth.uid && incoming().approved == false)
+      );
+      allow update: if isValidId(reviewId) && isValidReview(incoming()) && hasStaffRole(['super_admin', 'hotel_manager', 'content_editor']);
+      allow delete: if isValidId(reviewId) && hasStaffRole(['super_admin', 'hotel_manager', 'content_editor']);
+    }
+
+    match /conciergeRequests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        hasStaffRole(['super_admin', 'hotel_manager', 'receptionist']) ||
+        (isSignedIn() && existing().guestUid == request.auth.uid)
+      );
+      allow list: if (
+        hasStaffRole(['super_admin', 'hotel_manager', 'receptionist']) ||
+        (isSignedIn() && resource.data.guestUid == request.auth.uid)
+      );
+      allow create: if isValidId(requestId) && isValidConciergeRequest(incoming()) &&
+        incoming().status == 'open' &&
+        (!('guestUid' in incoming()) || incoming().guestUid == '' || (isSignedIn() && incoming().guestUid == request.auth.uid));
+      allow update: if isValidId(requestId) && isValidConciergeRequest(incoming()) &&
+        hasStaffRole(['super_admin', 'hotel_manager', 'receptionist']);
+      allow delete: if isValidId(requestId) && isSuperAdmin();
+    }
+
+    match /newsletter/{subId} {
+      allow get, list: if hasStaffRole(['super_admin', 'hotel_manager', 'content_editor']);
+      allow create: if isValidId(subId) &&
+        incoming().keys().hasAll(['email']) &&
+        incoming().keys().hasOnly(['email', 'createdAt']) &&
+        isValidString(incoming().email, 5, 160);
+      allow update, delete: if isSuperAdmin();
+    }
+
+    match /siteContent/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if true;
+      allow create, update: if isValidId(docId) &&
+        incoming().keys().hasAll(['section', 'data']) &&
+        incoming().keys().hasOnly(['section', 'data', 'updatedAt']) &&
+        isValidString(incoming().section, 2, 60) &&
+        incoming().data is map &&
+        hasStaffRole(['super_admin', 'hotel_manager', 'content_editor']);
+      allow delete: if isValidId(docId) && isSuperAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && ((isSignedIn() && request.auth.uid == userId) || isSuperAdmin() || hasStaffRole(['hotel_manager']));
+      allow list: if isSuperAdmin() || hasStaffRole(['hotel_manager']);
+      allow create: if isValidId(userId) && isVerifiedUser() && request.auth.uid == userId && isValidUserProfile(incoming(), userId);
+      allow update: if isValidId(userId) && isVerifiedUser() && request.auth.uid == userId &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'preferences', 'favouriteRoomIds', 'birthday', 'anniversary', 'updatedAt']);
+      allow delete: if isValidId(userId) && isSuperAdmin();
+    }
+
+    match /staff/{staffId} {
+      allow get: if isValidId(staffId) && ((isSignedIn() && request.auth.uid == staffId) || hasStaffRole(['super_admin', 'hotel_manager']));
+      allow list: if hasStaffRole(['super_admin', 'hotel_manager']);
+      allow create, update: if isValidId(staffId) && isSuperAdmin() && isValidStaffAccount(incoming());
+      allow delete: if isValidId(staffId) && isSuperAdmin();
+    }
+
+    match /auditLogs/{logId} {
+      allow get, list: if hasStaffRole(['super_admin', 'hotel_manager', 'accountant']);
+      allow create: if isValidId(logId) && isActiveStaff() && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    match /test/connection {
+      allow get: if true;
+    }
+  }
+}
